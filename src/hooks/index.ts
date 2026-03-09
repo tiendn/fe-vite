@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import {ofetch} from 'ofetch'
+import { ofetch } from 'ofetch'
 
 export const usePost = (id: number) => {
     return useQuery({

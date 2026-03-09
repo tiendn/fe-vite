@@ -11,11 +11,7 @@ if (import.meta.env.NODE_ENV === 'production') {
 }
 
 function Provider({ children }: { children: React.ReactNode }) {
-    return (
-        <QueryProvider>
-            {children}
-        </QueryProvider>
-    )
+    return <QueryProvider>{children}</QueryProvider>
 }
 
 export default Provider
