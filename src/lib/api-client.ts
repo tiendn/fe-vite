@@ -1,6 +1,6 @@
 import { ofetch } from 'ofetch'
 import type { z } from 'zod'
-import { exampleApiDataSchema, type ApiErrorResponse } from './validations'
+import { exampleApiDataSchema } from './validations'
 
 /**
  * Type-safe API client with Zod validation
@@ -30,7 +30,7 @@ export class ApiClient {
     /**
      * Make a POST request with schema validation
      */
-    async post<TInput, TOutput>(
+    async post<TInput extends Record<string, any>, TOutput>(
         url: string,
         data: TInput,
         responseSchema: z.ZodType<TOutput>
@@ -50,7 +50,7 @@ export class ApiClient {
     /**
      * Make a PUT request with schema validation
      */
-    async put<TInput, TOutput>(
+    async put<TInput extends Record<string, any>, TOutput>(
         url: string,
         data: TInput,
         responseSchema: z.ZodType<TOutput>

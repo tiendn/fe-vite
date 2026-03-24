@@ -57,10 +57,9 @@ export function useValidation<T extends Record<string, any>>(
                     [field]: value,
                 },
                 // Clear error for this field
-                errors: {
-                    ...prev.errors,
-                    [field as string]: undefined,
-                },
+                errors: Object.fromEntries(
+                    Object.entries(prev.errors).filter(([key]) => key !== field)
+                ),
             }))
         },
         []
@@ -127,7 +126,7 @@ export function useFieldValidation<T>(schema: z.ZodType<T>) {
             const result = schema.safeParse(value)
 
             if (!result.success) {
-                setError(result.error.errors[0]?.message || 'Invalid value')
+                setError(result.error.issues[0]?.message || 'Invalid value')
                 return false
             }
 

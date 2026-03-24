@@ -63,13 +63,13 @@ export const exampleApiDataSchema = z.object({
     id: z.string().uuid(),
     value: z.string(),
     timestamp: z.string().datetime(),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
 })
 
 export const exampleApiResponseSchema = apiResponseSchema(exampleApiDataSchema)
 
 // Export types
-export type ApiResponse<T> = z.infer<ReturnType<typeof apiResponseSchema<z.ZodType<any>>>>
-export type PaginatedApiResponse<T> = z.infer<ReturnType<typeof paginatedApiResponseSchema<z.ZodType<any>>>>
+export type ApiResponse = z.infer<ReturnType<typeof apiResponseSchema<z.ZodType<any>>>>
+export type PaginatedApiResponse = z.infer<ReturnType<typeof paginatedApiResponseSchema<z.ZodType<any>>>>
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>
 export type ExampleApiData = z.infer<typeof exampleApiDataSchema>

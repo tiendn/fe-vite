@@ -1,4 +1,4 @@
-import { type ZodSchema, type ZodTypeDef, type z } from 'zod'
+import { type ZodSchema, type z } from 'zod'
 
 /**
  * Utility functions for working with Zod schemas
@@ -10,7 +10,7 @@ import { type ZodSchema, type ZodTypeDef, type z } from 'zod'
 export function formatZodError<T>(error: z.ZodError<T>): Record<string, string> {
     const formatted: Record<string, string> = {}
 
-    error.errors.forEach((err) => {
+    error.issues.forEach((err) => {
         const path = err.path.join('.') || 'form'
         formatted[path] = err.message
     })
@@ -21,9 +21,9 @@ export function formatZodError<T>(error: z.ZodError<T>): Record<string, string> 
 /**
  * Validate data against a schema and return formatted errors or the validated data
  */
-export function validateData<T, O = T>(
-    schema: ZodSchema<T, ZodTypeDef, O>,
-    data: O
+export function validateData<T>(
+    schema: ZodSchema<T>,
+    data: unknown
 ): { success: true; data: T } | { success: false; errors: Record<string, string> } {
     const result = schema.safeParse(data)
 

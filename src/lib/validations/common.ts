@@ -38,7 +38,7 @@ export const paginationSchema = z.object({
 
 // Sort order
 export const sortOrderSchema = z.enum(['asc', 'desc'], {
-    errorMap: () => ({ message: 'Sort order must be either "asc" or "desc"' }),
+    message: 'Sort order must be either "asc" or "desc"',
 })
 
 // ID parameter validation
