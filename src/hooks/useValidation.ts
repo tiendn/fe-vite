@@ -20,10 +20,7 @@ import { formatZodError, type FormState } from '@/lib/validations/utils'
  * {formState.errors.email && <span className="error">{formState.errors.email}</span>}
  * ```
  */
-export function useValidation<T extends Record<string, any>>(
-    schema: z.ZodSchema<T>,
-    initialData: T
-) {
+export function useValidation<T extends Record<string, any>>(schema: z.ZodSchema<T>, initialData: T) {
     const [formState, setFormState] = useState<FormState<T>>({
         data: initialData,
         errors: {},
@@ -48,22 +45,17 @@ export function useValidation<T extends Record<string, any>>(
         return true
     }, [schema, formState.data])
 
-    const handleChange = useCallback(
-        (field: keyof T, value: any) => {
-            setFormState((prev) => ({
-                ...prev,
-                data: {
-                    ...prev.data,
-                    [field]: value,
-                },
-                // Clear error for this field
-                errors: Object.fromEntries(
-                    Object.entries(prev.errors).filter(([key]) => key !== field)
-                ),
-            }))
-        },
-        []
-    )
+    const handleChange = useCallback((field: keyof T, value: any) => {
+        setFormState((prev) => ({
+            ...prev,
+            data: {
+                ...prev.data,
+                [field]: value,
+            },
+            // Clear error for this field
+            errors: Object.fromEntries(Object.entries(prev.errors).filter(([key]) => key !== field)),
+        }))
+    }, [])
 
     const handleSubmit = useCallback(
         async (onSubmit: (data: T) => Promise<void> | void) => {
@@ -83,16 +75,19 @@ export function useValidation<T extends Record<string, any>>(
                 setFormState((prev) => ({ ...prev, isSubmitting: false }))
             }
         },
-        [validate, formState.data]
+        [validate, formState.data],
     )
 
-    const reset = useCallback((newData?: T) => {
-        setFormState({
-            data: newData || initialData,
-            errors: {},
-            isSubmitting: false,
-        })
-    }, [initialData])
+    const reset = useCallback(
+        (newData?: T) => {
+            setFormState({
+                data: newData || initialData,
+                errors: {},
+                isSubmitting: false,
+            })
+        },
+        [initialData],
+    )
 
     const setError = useCallback((field: keyof T, message: string) => {
         setFormState((prev) => ({
@@ -133,7 +128,7 @@ export function useFieldValidation<T>(schema: z.ZodType<T>) {
             setError(null)
             return true
         },
-        [schema]
+        [schema],
     )
 
     const onBlur = useCallback(() => {

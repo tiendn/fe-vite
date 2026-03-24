@@ -46,7 +46,7 @@ export const userApiResponseSchema = apiResponseSchema(
         name: z.string(),
         email: z.string().email(),
         createdAt: z.string().datetime(),
-    })
+    }),
 )
 
 // Example: Users list API schema
@@ -55,7 +55,7 @@ export const usersListApiSchema = paginatedApiResponseSchema(
         id: z.number().int().positive(),
         name: z.string(),
         email: z.string().email(),
-    })
+    }),
 )
 
 // Example: Example API data schema

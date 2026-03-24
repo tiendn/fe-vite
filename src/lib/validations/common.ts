@@ -42,7 +42,4 @@ export const sortOrderSchema = z.enum(['asc', 'desc'], {
 })
 
 // ID parameter validation
-export const idParamSchema = z.coerce
-    .number()
-    .int()
-    .positive('Invalid ID parameter')
+export const idParamSchema = z.coerce.number().int().positive('Invalid ID parameter')

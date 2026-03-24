@@ -23,7 +23,7 @@ export function formatZodError<T>(error: z.ZodError<T>): Record<string, string> 
  */
 export function validateData<T>(
     schema: ZodSchema<T>,
-    data: unknown
+    data: unknown,
 ): { success: true; data: T } | { success: false; errors: Record<string, string> } {
     const result = schema.safeParse(data)
 
@@ -48,7 +48,7 @@ export type FormState<T> = {
  */
 export function parseSearchParams<T>(
     searchParams: URLSearchParams | Record<string, string | string[] | undefined>,
-    schema: ZodSchema<T>
+    schema: ZodSchema<T>,
 ): { success: true; data: T } | { success: false; errors: Record<string, string> } {
     const params: Record<string, string | string[]> = {}
 
@@ -75,17 +75,21 @@ export function parseSearchParams<T>(
 /**
  * Type guard to check if validation result is successful
  */
-export function isValidationSuccess<T>(
-    result: { success: boolean; data?: T; errors?: Record<string, string> }
-): result is { success: true; data: T } {
+export function isValidationSuccess<T>(result: {
+    success: boolean
+    data?: T
+    errors?: Record<string, string>
+}): result is { success: true; data: T } {
     return result.success === true
 }
 
 /**
  * Type guard to check if validation result failed
  */
-export function isValidationError<T>(
-    result: { success: boolean; data?: T; errors?: Record<string, string> }
-): result is { success: false; errors: Record<string, string> } {
+export function isValidationError<T>(result: {
+    success: boolean
+    data?: T
+    errors?: Record<string, string>
+}): result is { success: false; errors: Record<string, string> } {
     return result.success === false
 }

@@ -33,7 +33,7 @@ export class ApiClient {
     async post<TInput extends Record<string, any>, TOutput>(
         url: string,
         data: TInput,
-        responseSchema: z.ZodType<TOutput>
+        responseSchema: z.ZodType<TOutput>,
     ): Promise<TOutput> {
         try {
             const response = await ofetch(`${this.baseURL}${url}`, {
@@ -53,7 +53,7 @@ export class ApiClient {
     async put<TInput extends Record<string, any>, TOutput>(
         url: string,
         data: TInput,
-        responseSchema: z.ZodType<TOutput>
+        responseSchema: z.ZodType<TOutput>,
     ): Promise<TOutput> {
         try {
             const response = await ofetch(`${this.baseURL}${url}`, {
