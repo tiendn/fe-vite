@@ -16,8 +16,9 @@ export default defineConfig({
             target: 'react',
             autoCodeSplitting: true,
         }),
-        react(), tailwindcss()
-    ],
+        react(),
+        tailwindcss(),
+    ] as any,
     resolve: {
         alias: {
             '@': resolve(__dirname, './src'),

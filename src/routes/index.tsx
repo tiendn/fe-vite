@@ -1,14 +1,6 @@
-import Home from '@/views/Home'
 import { createFileRoute } from '@tanstack/react-router'
+import { JournalScreen } from '@/components/trading/JournalScreen'
 
 export const Route = createFileRoute('/')({
-    component: Index,
+  component: JournalScreen,
 })
-
-function Index() {
-    return (
-        <div className='p-2'>
-            <Home />
-        </div>
-    )
-}
