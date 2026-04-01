@@ -12,12 +12,16 @@ export const EMOTIONS = [
 ] as const
 export const EMOTION_INTENSITIES = [1, 2, 3, 4, 5] as const
 export const PERIOD_FILTERS = ['week', 'month', 'all'] as const
+export const CAPTURE_INTENTS = ['plan', 'activate', 'close', 'review', 'miss'] as const
+export const TRADE_SIDES = ['long', 'short'] as const
 
 export type EntryStatus = (typeof ENTRY_STATUSES)[number]
 export type Emotion = (typeof EMOTIONS)[number]
 export type EmotionIntensity = (typeof EMOTION_INTENSITIES)[number]
 export type PeriodFilter = (typeof PERIOD_FILTERS)[number]
 export type PositionSizingMode = 'size' | 'risk'
+export type CaptureIntent = (typeof CAPTURE_INTENTS)[number]
+export type TradeSide = (typeof TRADE_SIDES)[number]
 
 export interface TradingEntry {
   id: string
@@ -29,6 +33,7 @@ export interface TradingEntry {
   context?: string
   tradingViewSnapshot?: string
   setupTags: string[]
+  side?: TradeSide
   invalidation?: string
   entryPlan?: number
   stopLoss?: number
@@ -96,6 +101,7 @@ export function normalizeTradingEntry(entry: TradingEntryDraft): TradingEntryDra
     context: trimToUndefined(entry.context),
     tradingViewSnapshot: trimToUndefined(entry.tradingViewSnapshot),
     setupTags: (entry.setupTags ?? []).map((tag) => tag.trim()).filter(Boolean),
+    side: entry.side ?? 'long',
     invalidation: trimToUndefined(entry.invalidation),
     positionSizingMode,
     entryPlan: sanitizeNumber(entry.entryPlan),
@@ -126,16 +132,20 @@ export function normalizeTradingEntry(entry: TradingEntryDraft): TradingEntryDra
 export function computeTradingEntry(entry: TradingEntryDraft): TradingEntryDraft {
   const normalized = normalizeTradingEntry(entry)
   const nextEntry: TradingEntryDraft = { ...normalized }
+  const sideMultiplier = normalized.side === 'short' ? -1 : 1
 
-  const entryReference = normalized.actualEntry ?? normalized.entryPlan
-  const riskPerUnit =
-    typeof entryReference === 'number' && typeof normalized.stopLoss === 'number'
-      ? Math.abs(entryReference - normalized.stopLoss)
+  const plannedRisk =
+    typeof normalized.entryPlan === 'number' && typeof normalized.stopLoss === 'number'
+      ? (normalized.entryPlan - normalized.stopLoss) * sideMultiplier
+      : undefined
+  const plannedRiskRatio =
+    typeof normalized.entryPlan === 'number' && normalized.entryPlan > 0 && typeof plannedRisk === 'number'
+      ? plannedRisk / normalized.entryPlan
       : undefined
 
-  if (riskPerUnit && riskPerUnit > 0) {
+  if (typeof plannedRiskRatio === 'number' && plannedRiskRatio > 0) {
     if (normalized.positionSizingMode === 'size' && typeof normalized.size === 'number') {
-      nextEntry.riskAmount = Number((riskPerUnit * normalized.size).toFixed(2))
+      nextEntry.riskAmount = Number((normalized.size * plannedRiskRatio).toFixed(2))
 
       if (typeof normalized.capital === 'number' && normalized.capital > 0) {
         nextEntry.computedRiskPercentage = Number(((nextEntry.riskAmount / normalized.capital) * 100).toFixed(2))
@@ -148,9 +158,9 @@ export function computeTradingEntry(entry: TradingEntryDraft): TradingEntryDraft
       typeof normalized.capital === 'number' &&
       normalized.capital > 0
     ) {
-      nextEntry.riskAmount = Number(((normalized.capital * normalized.inputRiskPercentage) / 100).toFixed(2))
-      nextEntry.size = Number((nextEntry.riskAmount / riskPerUnit).toFixed(4))
-      nextEntry.computedRiskPercentage = normalized.inputRiskPercentage
+      nextEntry.size = Number(((normalized.capital * normalized.inputRiskPercentage) / 100).toFixed(2))
+      nextEntry.riskAmount = Number((nextEntry.size * plannedRiskRatio).toFixed(2))
+      nextEntry.computedRiskPercentage = Number(((nextEntry.riskAmount / normalized.capital) * 100).toFixed(2))
     }
   }
 
@@ -159,18 +169,22 @@ export function computeTradingEntry(entry: TradingEntryDraft): TradingEntryDraft
     normalized.actualEntry > 0 &&
     typeof normalized.actualExit === 'number'
   ) {
-    const pnlPercentage = ((normalized.actualExit - normalized.actualEntry) / normalized.actualEntry) * 100
+    const pnlPercentage = (((normalized.actualExit - normalized.actualEntry) * sideMultiplier) / normalized.actualEntry) * 100
     nextEntry.pnlPercentage = Number(pnlPercentage.toFixed(2))
 
-    if (typeof normalized.capital === 'number') {
+    if (typeof nextEntry.size === 'number') {
+      nextEntry.pnl = Number(((nextEntry.size * pnlPercentage) / 100).toFixed(2))
+    } else if (typeof normalized.capital === 'number') {
       nextEntry.pnl = Number(((normalized.capital * pnlPercentage) / 100).toFixed(2))
     }
 
     if (typeof normalized.stopLoss === 'number' && normalized.stopLoss !== normalized.actualEntry) {
-      const actualRiskPerUnit = Math.abs(normalized.actualEntry - normalized.stopLoss)
+      const actualRiskRatio = (((normalized.actualEntry - normalized.stopLoss) * sideMultiplier) / normalized.actualEntry)
 
-      if (actualRiskPerUnit > 0) {
-        nextEntry.rMultiple = Number(((normalized.actualExit - normalized.actualEntry) / actualRiskPerUnit).toFixed(2))
+      if (actualRiskRatio > 0) {
+        nextEntry.rMultiple = Number(
+          (((((normalized.actualExit - normalized.actualEntry) * sideMultiplier) / normalized.actualEntry) / actualRiskRatio)).toFixed(2),
+        )
       }
     }
   }

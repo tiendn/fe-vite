@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { computeTradingEntry, type TradingEntryDraft } from '@/models/trading'
+import { computeTradingEntry, type TradingEntryDraft } from '@/features/trading/model'
 
 export const entryStatusSchema = z.enum(['idea', 'planned', 'active', 'closed', 'missed'])
 export const emotionSchema = z.enum([
@@ -21,6 +21,8 @@ export const emotionIntensitySchema = z.union([
   z.literal(5),
 ])
 export const positionSizingModeSchema = z.enum(['size', 'risk'])
+export const tradeSideSchema = z.enum(['long', 'short'])
+export const captureIntentSchema = z.enum(['plan', 'activate', 'close', 'review', 'miss'])
 
 const positiveNumber = z
   .number({ error: 'Must be a number' })
@@ -36,6 +38,7 @@ export const tradingEntryBaseSchema = z.object({
   context: z.string().trim().optional(),
   tradingViewSnapshot: z.string().trim().url('Snapshot must be a valid URL').optional().or(z.literal('')),
   setupTags: z.array(z.string().trim()).default([]),
+  side: tradeSideSchema.optional(),
   invalidation: z.string().trim().optional(),
   entryPlan: positiveNumber.optional(),
   stopLoss: positiveNumber.optional(),
@@ -44,9 +47,9 @@ export const tradingEntryBaseSchema = z.object({
   positionSizingMode: positionSizingModeSchema.optional(),
   size: positiveNumber.optional(),
   inputRiskPercentage: z
-    .number({ error: 'Risk % must be a number' })
-    .positive('Risk % must be greater than 0')
-    .max(100, 'Risk % must be at most 100')
+    .number({ error: 'Allocation % must be a number' })
+    .positive('Allocation % must be greater than 0')
+    .max(100, 'Allocation % must be at most 100')
     .optional(),
   leverage: z.number().int().min(1, 'Min leverage is 1').max(125, 'Max leverage is 125').optional(),
   actualEntry: positiveNumber.optional(),
@@ -90,6 +93,7 @@ function refinePlanFields(entry: TradingEntryDraft, ctx: z.RefinementCtx) {
     ['stopLoss', 'Stop loss is required'],
     ['target', 'Target is required'],
     ['capital', 'Capital is required'],
+    ['side', 'Select trade direction'],
     ['positionSizingMode', 'Select a position sizing mode'],
   ])
 
@@ -105,7 +109,7 @@ function refinePlanFields(entry: TradingEntryDraft, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['inputRiskPercentage'],
-      message: 'Risk % is required when sizing by risk',
+      message: 'Allocation % is required when sizing by capital percentage',
     })
   }
 }
@@ -196,6 +200,7 @@ export const tradingEntrySchema = persistedTradingEntrySchema.superRefine((entry
 
 export const captureSearchSchema = z.object({
   entryId: z.string().optional(),
+  intent: captureIntentSchema.optional(),
 })
 
 export function validateTradingEntry(entry: TradingEntryDraft) {

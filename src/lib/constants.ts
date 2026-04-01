@@ -1,4 +1,4 @@
-import type { TradingEntry } from '@/models/trading'
+import type { TradingEntry } from '@/features/trading/model'
 
 export const MOCK_ENTRIES: TradingEntry[] = [
   {
@@ -14,16 +14,16 @@ export const MOCK_ENTRIES: TradingEntry[] = [
     target: 68000,
     capital: 10000,
     positionSizingMode: 'risk',
-    inputRiskPercentage: 1,
-    size: 0.0667,
+    inputRiskPercentage: 40,
+    size: 4000,
     actualEntry: 64100,
     actualEntryTime: Date.now() - 1000 * 60 * 60 * 30,
     actualExit: 68200,
     actualExitTime: Date.now() - 1000 * 60 * 60 * 24,
-    riskAmount: 100,
-    computedRiskPercentage: 1,
+    riskAmount: 93.75,
+    computedRiskPercentage: 0.94,
     pnlPercentage: 6.4,
-    pnl: 640,
+    pnl: 273.07,
     rMultiple: 2.73,
     isCorrectPlan: true,
     emotion: 'calm',

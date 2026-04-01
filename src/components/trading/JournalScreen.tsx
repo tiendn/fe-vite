@@ -1,45 +1,20 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import dayjs from 'dayjs'
-import { ArrowRight, Clock3, Plus, Search, Target } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
+import {
+  JournalActionButtons,
+  JournalLearningPanel,
+  JournalStatusBadge,
+  TradeSideBadge,
+} from '@/components/trading/journal/shared'
 import { cn } from '@/lib/utils'
-import { formatHoldTime, hasReflection, type EntryStatus, type TradingEntry } from '@/models/trading'
+import {
+  buildJournalEntryViewModel,
+  filterJournalEntries,
+} from '@/features/trading/selectors'
+import { type CaptureIntent, type EntryStatus, type TradingEntry } from '@/features/trading/model'
 import { useTradingStore } from '@/stores/trading'
-
-const getNextAction = (entry: TradingEntry) => {
-  switch (entry.status) {
-    case 'idea':
-      return 'Continue planning'
-    case 'planned':
-      return 'Mark active'
-    case 'active':
-      return 'Close trade'
-    case 'closed':
-      return 'Review reflection'
-    case 'missed':
-      return 'Review missed trade'
-  }
-}
-
-const getStatusBadge = (entry: TradingEntry) => {
-  if (entry.status === 'closed') {
-    return entry.pnlPercentage && entry.pnlPercentage > 0 ? 'text-green-400 bg-green-500/10' : 'text-red-400 bg-red-500/10'
-  }
-
-  if (entry.status === 'active') {
-    return 'text-yellow-300 bg-yellow-500/10'
-  }
-
-  if (entry.status === 'planned') {
-    return 'text-orange-300 bg-orange-500/10'
-  }
-
-  if (entry.status === 'missed') {
-    return 'text-zinc-300 bg-zinc-500/10'
-  }
-
-  return 'text-blue-300 bg-blue-500/10'
-}
 
 export const JournalScreen = () => {
   const navigate = useNavigate()
@@ -48,26 +23,35 @@ export const JournalScreen = () => {
   const [search, setSearch] = useState('')
 
   const filteredEntries = useMemo(() => {
-    return [...entries]
-      .filter((entry) => {
-        const matchesStatus = filter === 'all' || entry.status === filter
-        const needle = search.toLowerCase().trim()
-
-        if (!needle) return matchesStatus
-
-        const haystack = [entry.symbol, entry.thesis, entry.setupTags.join(' ')].join(' ').toLowerCase()
-        return matchesStatus && haystack.includes(needle)
-      })
-      .sort((left, right) => right.updatedAt - left.updatedAt)
+    return filterJournalEntries(entries, filter, search)
   }, [entries, filter, search])
 
-  const openEntry = (entryId?: string) => {
+  const getIntentForEntry = (entry: TradingEntry): CaptureIntent => {
+    switch (entry.status) {
+      case 'idea':
+        return 'plan'
+      case 'planned':
+        return 'activate'
+      case 'active':
+        return 'close'
+      case 'closed':
+        return 'review'
+      case 'missed':
+        return 'review'
+    }
+  }
+
+  const openEntry = (entryId?: string, intent?: CaptureIntent) => {
     if (!entryId) {
       navigate({ to: '/capture' as never })
       return
     }
 
-    navigate({ to: '/capture' as never, search: { entryId } } as never)
+    navigate({ to: '/capture' as never, search: { entryId, intent } } as never)
+  }
+
+  const handleQuickAction = (entry: TradingEntry) => {
+    openEntry(entry.id, getIntentForEntry(entry))
   }
 
   return (
@@ -75,7 +59,7 @@ export const JournalScreen = () => {
       <header className="flex items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Journal</h2>
-          <p className="mt-1 text-zinc-500">Track what is still open, what needs review, and what you learned most recently.</p>
+          <p className="mt-1 text-zinc-300">Track what is still open, what needs review, and what you learned most recently.</p>
         </div>
         <button
           type="button"
@@ -91,16 +75,16 @@ export const JournalScreen = () => {
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by symbol, thesis, or setup"
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-900 pl-12 pr-4 py-3 text-sm transition-colors focus:border-orange-500/50 focus:outline-none"
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-900 pl-12 pr-4 py-3 text-sm text-zinc-100 transition-colors placeholder:text-zinc-500 focus:border-orange-500/50 focus:outline-none"
           />
         </div>
 
-        <div className="flex overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900 p-1">
+        <div className="flex overflow-x-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1">
           {(['all', 'idea', 'planned', 'active', 'closed', 'missed'] as const).map((status) => (
             <button
               key={status}
@@ -108,7 +92,7 @@ export const JournalScreen = () => {
               onClick={() => setFilter(status)}
               className={cn(
                 'rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap',
-                filter === status ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-200',
+                filter === status ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:text-white',
               )}
             >
               {status}
@@ -119,38 +103,36 @@ export const JournalScreen = () => {
 
       <div className="space-y-4">
         {filteredEntries.map((entry) => {
-          const missingReview = (entry.status === 'closed' || entry.status === 'missed') && !hasReflection(entry)
+          const viewModel = buildJournalEntryViewModel(entry)
 
           return (
             <article
               key={entry.id}
-              className="rounded-2xl border border-zinc-900 bg-zinc-900/40 p-6 transition-colors hover:border-zinc-800"
+              onClick={() => openEntry(entry.id)}
+              className="cursor-pointer rounded-2xl border border-zinc-800 bg-zinc-900/65 p-6 shadow-lg shadow-black/20 transition-colors hover:border-zinc-700"
             >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <h3 className="text-xl font-bold">{entry.symbol}</h3>
-                    <span className={cn('rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em]', getStatusBadge(entry))}>
-                      {entry.status}
-                    </span>
-                    {missingReview && (
+                    <TradeSideBadge side={entry.side} />
+                    <JournalStatusBadge
+                      status={entry.status}
+                      positive={entry.status === 'closed' ? (entry.pnlPercentage ?? 0) > 0 : undefined}
+                    />
+                    {viewModel.needsAttention && (
                       <span className="rounded-full bg-red-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-red-300">
                         Needs attention
                       </span>
                     )}
                   </div>
 
-                  <p className="max-w-2xl text-sm italic leading-relaxed text-zinc-300">"{entry.thesis}"</p>
+                  <p className="max-w-2xl text-base leading-relaxed text-zinc-100">"{entry.thesis}"</p>
 
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-zinc-500">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-zinc-400">
                     <span>{dayjs(entry.updatedAt).format('MMM D, YYYY • HH:mm')}</span>
                     {entry.setupTags.length > 0 ? <span>Setup: {entry.setupTags.join(', ')}</span> : null}
-                    {entry.actualEntryTime && entry.actualExitTime ? (
-                      <span className="flex items-center gap-1">
-                        <Clock3 size={12} />
-                        Hold: {formatHoldTime(entry.actualEntryTime, entry.actualExitTime)}
-                      </span>
-                    ) : null}
+                    {viewModel.holdTime ? <span>Hold: {viewModel.holdTime}</span> : null}
                     {typeof entry.isCorrectPlan === 'boolean' ? <span>Plan: {entry.isCorrectPlan ? 'correct' : 'broken'}</span> : null}
                   </div>
                 </div>
@@ -162,43 +144,46 @@ export const JournalScreen = () => {
                       {entry.pnlPercentage ?? 0}%
                     </div>
                   ) : (
-                    <div className="rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-zinc-400">
-                      {getNextAction(entry)}
+                    <div className="rounded-2xl border border-zinc-800 bg-transparent px-4 py-3 text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Next Step</p>
+                      <p className="mt-1 text-sm font-medium text-zinc-200">{viewModel.nextActionLabel}</p>
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => openEntry(entry.id)}
-                    className="rounded-2xl bg-zinc-800 px-4 py-3 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-zinc-700"
-                  >
-                    <span className="flex items-center gap-2">
-                      {getNextAction(entry)}
-                      <ArrowRight size={14} />
-                    </span>
-                  </button>
+                  <JournalActionButtons
+                    primaryLabel={viewModel.nextActionLabel}
+                    onPrimary={() => handleQuickAction(entry)}
+                    onSecondary={() => openEntry(entry.id)}
+                  />
                 </div>
               </div>
 
               {(entry.status === 'closed' || entry.status === 'missed') && (
-                <div className="mt-4 rounded-2xl border border-zinc-900/60 bg-zinc-950/60 p-4 text-sm text-zinc-400">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-zinc-500">
-                    <Target size={13} />
-                    Latest learning
-                  </div>
-                  <p className="mt-2 line-clamp-2">{entry.lessons ?? entry.reflection ?? 'No review captured yet.'}</p>
-                </div>
+                <JournalLearningPanel text={viewModel.latestLearning} />
               )}
             </article>
           )
         })}
 
         {filteredEntries.length === 0 && (
-          <div className="rounded-3xl border border-zinc-900 bg-zinc-900/30 py-20 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-zinc-900 text-zinc-600">
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/50 py-20 text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-zinc-900 text-zinc-400">
               <Search size={28} />
             </div>
-            <p className="text-zinc-500">No journal entries match this view yet.</p>
+            <p className="text-zinc-300">
+              {search || filter !== 'all'
+                ? 'No journal entries match this view yet.'
+                : 'No entries yet. Start with a quick idea capture.'}
+            </p>
+            {!search && filter === 'all' && (
+              <button
+                type="button"
+                onClick={() => openEntry()}
+                className="mt-6 rounded-2xl bg-orange-500 px-5 py-3 text-sm font-bold text-black transition-colors hover:bg-orange-600"
+              >
+                Create your first entry
+              </button>
+            )}
           </div>
         )}
       </div>

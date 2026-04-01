@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { MOCK_ENTRIES } from '@/lib/constants'
-import { validateTradingEntry } from '@/lib/validations/trading'
-import { computeTradingEntry, type TradingEntry, type TradingEntryDraft, type TradingStore } from '@/models/trading'
+import { computeTradingEntry, type TradingEntry, type TradingEntryDraft, type TradingStore } from '@/features/trading/model'
+import { validateTradingEntry } from '@/features/trading/validation'
 
 function toValidationResult(result: ReturnType<typeof validateTradingEntry>) {
   if (result.success) {
