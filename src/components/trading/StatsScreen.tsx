@@ -1,182 +1,230 @@
+import { useMemo, useState } from 'react'
 import dayjs from 'dayjs'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts'
-import { TrendingUp, Target, Zap, Activity, BarChart3 } from 'lucide-react'
-import { useTradingStore } from '@/stores/trading'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Activity, Brain, Target, TrendingUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PERIOD_FILTERS, type PeriodFilter, type TradingEntry } from '@/models/trading'
+import { useTradingStore } from '@/stores/trading'
 
 const StatCard = ({
   label,
   value,
   subValue,
+  colorClass,
   icon,
-  color,
 }: {
   label: string
-  value: string | number
-  subValue?: string
+  value: string
+  subValue: string
+  colorClass: string
   icon: React.ReactNode
-  color: string
 }) => (
-  <div className="bg-zinc-900/40 border border-zinc-900 rounded-2xl p-6 space-y-2">
+  <div className="rounded-2xl border border-zinc-900 bg-zinc-900/40 p-6">
     <div className="flex items-center justify-between">
-      <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest italic">{label}</span>
-      <div className={cn('p-2 rounded-lg', color)}>{icon}</div>
+      <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">{label}</span>
+      <div className={cn('rounded-lg p-2', colorClass)}>{icon}</div>
     </div>
-    <div className="flex items-baseline gap-2">
-      <span className="text-3xl font-bold tracking-tighter font-mono">{value}</span>
-      {subValue && <span className="text-xs text-zinc-500 font-medium">{subValue}</span>}
+    <div className="mt-4 flex items-end gap-3">
+      <span className="font-mono text-3xl font-bold tracking-tight">{value}</span>
+      <span className="pb-1 text-xs text-zinc-500">{subValue}</span>
     </div>
   </div>
 )
 
-export const StatsScreen = () => {
-  const entries = useTradingStore((s) => s.entries)
-  const closedEntries = entries.filter((e) => e.status === 'closed')
-  const winCount = closedEntries.filter((e) => e.pnlPercentage && e.pnlPercentage > 0).length
-  const lossCount = closedEntries.length - winCount
-  const winRate = closedEntries.length > 0 ? (winCount / closedEntries.length) * 100 : 0
+const getPeriodStart = (period: PeriodFilter) => {
+  if (period === 'all') return 0
 
-  const totalR = closedEntries.reduce((acc, curr) => acc + (curr.rMultiple || 0), 0)
-  const avgR = closedEntries.length > 0 ? totalR / closedEntries.length : 0
+  const now = dayjs()
+  return period === 'week' ? now.startOf('week').valueOf() : now.startOf('month').valueOf()
+}
 
-  // Expectancy = (Win Rate * Avg R Win) - (Loss Rate * Avg R Loss)
-  const winningEntries = closedEntries.filter((e) => e.rMultiple && e.rMultiple > 0)
-  const losingEntries = closedEntries.filter((e) => e.rMultiple && e.rMultiple <= 0)
+const isEntryInPeriod = (entry: TradingEntry, period: PeriodFilter) => {
+  const start = getPeriodStart(period)
+  if (period === 'all') return true
 
-  const avgRWin = winningEntries.length > 0 ? winningEntries.reduce((acc, curr) => acc + (curr.rMultiple || 0), 0) / winningEntries.length : 0
-  const avgRLoss =
-    losingEntries.length > 0
-      ? Math.abs(losingEntries.reduce((acc, curr) => acc + (curr.rMultiple || 0), 0) / losingEntries.length)
-      : 0
-
-  const expectancy = winRate / 100 * avgRWin - (1 - winRate / 100) * avgRLoss
-
-  // Calculate equity curve from actual entries
-  let currentEquity = 10000
-  const equityData = closedEntries
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .map((e) => {
-      // Use pnl if available, otherwise estimate from pnlPercentage if capital is available
-      const profit = e.pnl || (e.capital && e.pnlPercentage ? (e.capital * e.pnlPercentage) / 100 : 0)
-      currentEquity += profit
-      return {
-        name: dayjs(e.createdAt).format('MM/DD'),
-        equity: currentEquity,
-      }
-    })
-
-  // Add initial point
-  if (equityData.length > 0) {
-    equityData.unshift({ name: 'Start', equity: 10000 })
+  if (entry.status === 'closed') {
+    return (entry.actualExitTime ?? entry.updatedAt) >= start
   }
 
-  const emotionData = [
-    { name: 'Calm', count: entries.filter((e) => e.emotion === 'calm').length },
-    { name: 'FOMO', count: entries.filter((e) => e.emotion === 'FOMO').length },
-    { name: 'Anxious', count: entries.filter((e) => e.emotion === 'anxious').length },
-    { name: 'Greedy', count: entries.filter((e) => e.emotion === 'greedy').length },
-  ]
+  if (entry.status === 'active') {
+    return (entry.actualEntryTime ?? entry.updatedAt) >= start
+  }
+
+  return entry.createdAt >= start
+}
+
+export const StatsScreen = () => {
+  const entries = useTradingStore((state) => state.entries)
+  const [period, setPeriod] = useState<PeriodFilter>('all')
+
+  const scopedEntries = useMemo(
+    () => entries.filter((entry) => isEntryInPeriod(entry, period)),
+    [entries, period],
+  )
+
+  const ideas = scopedEntries.filter((entry) => entry.status === 'idea')
+  const planned = scopedEntries.filter((entry) => entry.status === 'planned')
+  const active = scopedEntries.filter((entry) => entry.status === 'active')
+  const closed = scopedEntries.filter((entry) => entry.status === 'closed')
+  const missed = scopedEntries.filter((entry) => entry.status === 'missed')
+  const outcomes = [...closed, ...missed]
+
+  const winCount = closed.filter((entry) => (entry.pnlPercentage ?? 0) > 0).length
+  const lossCount = closed.length - winCount
+  const correctPlanCount = [...active, ...closed].filter((entry) => entry.isCorrectPlan === true).length
+  const correctPlanBase = [...active, ...closed].filter((entry) => typeof entry.isCorrectPlan === 'boolean').length
+  const reflectionCount = outcomes.filter((entry) => entry.reflection?.trim() && entry.lessons?.trim()).length
+  const reflectionCompletionRate = outcomes.length > 0 ? (reflectionCount / outcomes.length) * 100 : 0
+  const correctPlanRate = correctPlanBase > 0 ? (correctPlanCount / correctPlanBase) * 100 : 0
+
+  const winningEntries = closed.filter((entry) => (entry.rMultiple ?? 0) > 0)
+  const losingEntries = closed.filter((entry) => (entry.rMultiple ?? 0) <= 0)
+  const avgRWin = winningEntries.length > 0 ? winningEntries.reduce((sum, entry) => sum + (entry.rMultiple ?? 0), 0) / winningEntries.length : 0
+  const avgRLoss =
+    losingEntries.length > 0
+      ? Math.abs(losingEntries.reduce((sum, entry) => sum + (entry.rMultiple ?? 0), 0) / losingEntries.length)
+      : 0
+  const totalR = closed.reduce((sum, entry) => sum + (entry.rMultiple ?? 0), 0)
+  const expectancy =
+    closed.length > 0
+      ? (winCount / closed.length) * avgRWin - (lossCount / closed.length) * avgRLoss
+      : 0
+
+  const emotionPerformance = useMemo(() => {
+    const groups = new Map<string, { name: string; avgR: number; count: number }>()
+
+    closed.forEach((entry) => {
+      if (!entry.emotion) return
+
+      const current = groups.get(entry.emotion) ?? { name: entry.emotion, avgR: 0, count: 0 }
+      current.avgR += entry.rMultiple ?? 0
+      current.count += 1
+      groups.set(entry.emotion, current)
+    })
+
+    return [...groups.values()].map((item) => ({
+      name: item.name,
+      avgR: Number((item.avgR / item.count).toFixed(2)),
+      count: item.count,
+    }))
+  }, [closed])
 
   return (
     <div className="space-y-8">
-      <header>
-        <h2 className="text-3xl font-bold tracking-tight">Performance Stats</h2>
-        <p className="text-zinc-500 mt-1">Data-driven insights into your trading behavior.</p>
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">Stats</h2>
+          <p className="mt-1 text-zinc-500">Review process quality first, then look for performance patterns underneath it.</p>
+        </div>
+
+        <div className="flex rounded-xl border border-zinc-800 bg-zinc-900 p-1">
+          {PERIOD_FILTERS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPeriod(value)}
+              className={cn(
+                'rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors',
+                period === value ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-200',
+              )}
+            >
+              {value === 'all' ? 'All-time' : value}
+            </button>
+          ))}
+        </div>
       </header>
 
-      <div className="grid grid-cols-3 gap-6">
-        <StatCard
-          label="Win Rate"
-          value={`${winRate.toFixed(1)}%`}
-          subValue={`${winCount}W / ${lossCount}L`}
-          icon={<Target size={18} />}
-          color="bg-orange-500/10 text-orange-500"
-        />
-        <StatCard
-          label="Total R"
-          value={`${totalR.toFixed(1)}R`}
-          subValue={`Avg: ${avgR.toFixed(2)}R`}
-          icon={<TrendingUp size={18} />}
-          color="bg-green-500/10 text-green-500"
-        />
+      <section className="grid gap-6 lg:grid-cols-3">
         <StatCard
           label="Expectancy"
-          value={expectancy.toFixed(2)}
-          subValue="R per trade"
-          icon={<Zap size={18} />}
-          color="bg-blue-500/10 text-blue-500"
+          value={`${expectancy.toFixed(2)}R`}
+          subValue="Average edge per closed trade"
+          icon={<TrendingUp size={18} />}
+          colorClass="bg-green-500/10 text-green-400"
         />
-      </div>
+        <StatCard
+          label="Correct Plan Rate"
+          value={`${correctPlanRate.toFixed(0)}%`}
+          subValue={`${correctPlanCount}/${correctPlanBase || 0} active + closed entries`}
+          icon={<Target size={18} />}
+          colorClass="bg-orange-500/10 text-orange-400"
+        />
+        <StatCard
+          label="Reflection Completion"
+          value={`${reflectionCompletionRate.toFixed(0)}%`}
+          subValue={`${reflectionCount}/${outcomes.length || 0} closed + missed outcomes`}
+          icon={<Brain size={18} />}
+          colorClass="bg-blue-500/10 text-blue-400"
+        />
+      </section>
 
-      <div className="grid grid-cols-2 gap-6">
-        <div className="bg-zinc-900/40 border border-zinc-900 rounded-2xl p-6 space-y-6">
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl border border-zinc-900 bg-zinc-900/40 p-6">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold uppercase tracking-widest italic text-zinc-400">Equity Curve</h3>
+            <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-400">Activity Summary</h3>
             <Activity size={16} className="text-zinc-600" />
           </div>
-          <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={equityData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#18181b" vertical={false} />
-                <XAxis dataKey="name" hide />
-                <YAxis hide domain={['auto', 'auto']} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#09090b', border: '1px solid #18181b', borderRadius: '12px' }}
-                  itemStyle={{ color: '#f97316' }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="equity"
-                  stroke="#f97316"
-                  strokeWidth={3}
-                  dot={{ fill: '#f97316', strokeWidth: 2, r: 4 }}
-                  activeDot={{ r: 6, strokeWidth: 0 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+          <div className="mt-6 grid grid-cols-2 gap-4">
+            {[
+              ['Ideas', ideas.length],
+              ['Planned', planned.length],
+              ['Active', active.length],
+              ['Closed', closed.length],
+              ['Missed', missed.length],
+              ['Total R', `${totalR.toFixed(1)}R`],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-2xl border border-zinc-900/80 bg-zinc-950/70 p-4">
+                <p className="text-xs font-bold uppercase tracking-widest text-zinc-500">{label}</p>
+                <p className="mt-3 font-mono text-2xl font-bold">{value}</p>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="bg-zinc-900/40 border border-zinc-900 rounded-2xl p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold uppercase tracking-widest italic text-zinc-400">
-              Emotion Distribution
-            </h3>
-            <BarChart3 size={16} className="text-zinc-600" />
-          </div>
-          <div className="h-[240px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={emotionData}>
-                <XAxis
-                  dataKey="name"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#71717a', fontSize: 10 }}
-                />
-                <Tooltip
-                  cursor={{ fill: 'transparent' }}
-                  contentStyle={{ backgroundColor: '#09090b', border: '1px solid #18181b', borderRadius: '12px' }}
-                />
-                <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                  {emotionData.map((_entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#10b981' : '#f97316'} fillOpacity={0.6} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+        <div className="rounded-2xl border border-zinc-900 bg-zinc-900/40 p-6">
+          <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-400">Performance Summary</h3>
+          <div className="mt-6 space-y-4 text-sm text-zinc-300">
+            <div className="flex items-center justify-between rounded-2xl border border-zinc-900/80 bg-zinc-950/70 px-4 py-4">
+              <span>Win rate</span>
+              <span className="font-mono font-bold">{closed.length > 0 ? `${((winCount / closed.length) * 100).toFixed(1)}%` : '0.0%'}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-zinc-900/80 bg-zinc-950/70 px-4 py-4">
+              <span>Average win</span>
+              <span className="font-mono font-bold">{avgRWin.toFixed(2)}R</span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-zinc-900/80 bg-zinc-950/70 px-4 py-4">
+              <span>Average loss</span>
+              <span className="font-mono font-bold">{avgRLoss.toFixed(2)}R</span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-zinc-900/80 bg-zinc-950/70 px-4 py-4">
+              <span>Closed trades in period</span>
+              <span className="font-mono font-bold">{closed.length}</span>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="bg-zinc-900/40 border border-zinc-900 rounded-2xl p-8 text-center space-y-4">
-        <h3 className="text-lg font-bold italic">
-          "Đúng hay sai không quan trọng, cái chính là kiếm được bao nhiêu khi đúng và mất bao nhiêu khi sai."
-        </h3>
-        <p className="text-zinc-500 text-sm max-w-xl mx-auto">
-          Your process is more important than your outcome. Focus on discipline, execution, and emotional
-          control.
-        </p>
-      </div>
+      <section className="rounded-2xl border border-zinc-900 bg-zinc-900/40 p-6">
+        <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-400">Emotion-linked Performance</h3>
+        <div className="mt-6 h-[280px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={emotionPerformance}>
+              <CartesianGrid stroke="#18181b" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#71717a', fontSize: 12 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#71717a', fontSize: 12 }} />
+              <Tooltip
+                cursor={{ fill: 'transparent' }}
+                contentStyle={{ backgroundColor: '#09090b', border: '1px solid #18181b', borderRadius: '12px' }}
+              />
+              <Bar dataKey="avgR" radius={[8, 8, 0, 0]}>
+                {emotionPerformance.map((entry) => (
+                  <Cell key={entry.name} fill={entry.avgR >= 0 ? '#f97316' : '#ef4444'} fillOpacity={0.75} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
     </div>
   )
 }

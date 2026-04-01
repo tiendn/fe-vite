@@ -1,5 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router'
-import { LayoutDashboard, BookOpen, PlusCircle, Settings, LogOut } from 'lucide-react'
+import { LayoutDashboard, BookOpen, PlusCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface SidebarItemProps {
@@ -42,11 +42,6 @@ export function Sidebar() {
         <SidebarItem icon={<BookOpen size={20} />} label="Journal" to="/" />
         <SidebarItem icon={<LayoutDashboard size={20} />} label="Stats" to="/stats" />
       </nav>
-
-      <div className="pt-4 border-t border-zinc-900 space-y-1">
-        <SidebarItem icon={<Settings size={20} />} label="Settings" to="/settings" />
-        <SidebarItem icon={<LogOut size={20} />} label="Sign Out" to="/logout" />
-      </div>
     </aside>
   )
 }

@@ -1,78 +1,187 @@
-// ===== CONSTANTS =====
 export const ENTRY_STATUSES = ['idea', 'planned', 'active', 'closed', 'missed'] as const
-export const EMOTIONS = ['calm', 'anxious', 'fearful', 'greedy', 'FOMO', 'overconfident', 'frustrated', 'tilted', 'bored'] as const
-export const ASSET_TYPES = ['Crypto', 'Forex', 'Stocks', 'Commodities'] as const
+export const EMOTIONS = [
+  'calm',
+  'anxious',
+  'fearful',
+  'greedy',
+  'FOMO',
+  'overconfident',
+  'frustrated',
+  'tilted',
+  'bored',
+] as const
 export const EMOTION_INTENSITIES = [1, 2, 3, 4, 5] as const
+export const PERIOD_FILTERS = ['week', 'month', 'all'] as const
 
-// ===== TYPES =====
 export type EntryStatus = (typeof ENTRY_STATUSES)[number]
 export type Emotion = (typeof EMOTIONS)[number]
-export type AssetType = (typeof ASSET_TYPES)[number]
 export type EmotionIntensity = (typeof EMOTION_INTENSITIES)[number]
+export type PeriodFilter = (typeof PERIOD_FILTERS)[number]
+export type PositionSizingMode = 'size' | 'risk'
 
 export interface TradingEntry {
   id: string
-  createdAt: number // timestamp ms
-  updatedAt: number // timestamp ms
+  createdAt: number
+  updatedAt: number
   status: EntryStatus
-
-  // ===== USER INPUT: Basic Info =====
-  asset: string
   symbol: string
-  context?: string
-  tradingViewSnapshot?: string // TradingView chart snapshot link
-
-  // ===== USER INPUT: Thesis =====
   thesis: string
+  context?: string
+  tradingViewSnapshot?: string
   setupTags: string[]
   invalidation?: string
-
-  // ===== USER INPUT: Plan =====
   entryPlan?: number
   stopLoss?: number
   target?: number
   capital?: number
-
-  // ===== USER INPUT: Position Sizing (chọn 1 trong 2) =====
-  size?: number // Option A: Position size trực tiếp
-  inputRiskPercentage?: number // Option B: % risk trên capital
-
-  // ===== USER INPUT: Leverage (1-125) =====
-  leverage?: number // 1-125
-
-  // ===== USER INPUT: Execution =====
+  positionSizingMode?: PositionSizingMode
+  size?: number
+  inputRiskPercentage?: number
+  leverage?: number
   actualEntry?: number
-  actualEntryTime?: number // timestamp ms
+  actualEntryTime?: number
   actualExit?: number
-  actualExitTime?: number // timestamp ms
-
-  // ===== AUTO-COMPUTED (by DB trigger hoặc FE) =====
-  // Risk metrics
-  riskAmount?: number // Auto: ABS(entryPlan - stopLoss) * size
-  computedRiskPercentage?: number // Auto: (riskAmount / capital) * 100
-
-  // PnL metrics
-  pnl?: number // Auto: capital * pnlPercentage / 100
-  pnlPercentage?: number // Auto: ((actualExit - actualEntry) / actualEntry) * 100
-  rMultiple?: number // Auto: (actualExit - actualEntry) / |actualEntry - stopLoss|
-
-  // ===== USER INPUT: Other =====
-  isCorrectPlan: boolean
+  actualExitTime?: number
+  riskAmount?: number
+  computedRiskPercentage?: number
+  pnl?: number
+  pnlPercentage?: number
+  rMultiple?: number
+  isCorrectPlan?: boolean
   missedReason?: string
-
-  // ===== USER INPUT: Reflection =====
-  emotion: Emotion
-  emotionIntensity?: EmotionIntensity // 1-5 scale
-  reflection: string
-  lessons: string
+  emotion?: Emotion
+  emotionIntensity?: EmotionIntensity
+  reflection?: string
+  lessons?: string
 }
 
-// ===== HELPER: Computed holdTime (FE only) =====
-// holdTime không lưu trong DB, FE tính từ actualEntryTime và actualExitTime
-export function formatHoldTime(entryTime?: number, exitTime?: number): string | undefined {
-  if (!entryTime || !exitTime) return undefined
+export type TradingEntryDraft = Omit<TradingEntry, 'id' | 'createdAt' | 'updatedAt'>
 
-  const diff = exitTime - entryTime // milliseconds
+export interface ValidationResult {
+  success: boolean
+  errors: string[]
+}
+
+export interface TradingState {
+  entries: TradingEntry[]
+}
+
+export interface TradingActions {
+  addEntry: (entry: TradingEntryDraft) => ValidationResult
+  updateEntry: (id: string, data: Partial<TradingEntryDraft>) => ValidationResult
+  deleteEntry: (id: string) => void
+  getEntry: (id: string) => TradingEntry | undefined
+}
+
+export type TradingStore = TradingState & TradingActions
+
+const trimToUndefined = (value?: string) => {
+  if (typeof value !== 'string') return undefined
+
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+const sanitizeNumber = (value?: number) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+
+export function normalizeTradingEntry(entry: TradingEntryDraft): TradingEntryDraft {
+  const positionSizingMode =
+    entry.positionSizingMode ??
+    (sanitizeNumber(entry.inputRiskPercentage) ? 'risk' : sanitizeNumber(entry.size) ? 'size' : undefined)
+
+  return {
+    ...entry,
+    symbol: entry.symbol.trim(),
+    thesis: entry.thesis.trim(),
+    context: trimToUndefined(entry.context),
+    tradingViewSnapshot: trimToUndefined(entry.tradingViewSnapshot),
+    setupTags: (entry.setupTags ?? []).map((tag) => tag.trim()).filter(Boolean),
+    invalidation: trimToUndefined(entry.invalidation),
+    positionSizingMode,
+    entryPlan: sanitizeNumber(entry.entryPlan),
+    stopLoss: sanitizeNumber(entry.stopLoss),
+    target: sanitizeNumber(entry.target),
+    capital: sanitizeNumber(entry.capital),
+    size: positionSizingMode === 'size' ? sanitizeNumber(entry.size) : undefined,
+    inputRiskPercentage: positionSizingMode === 'risk' ? sanitizeNumber(entry.inputRiskPercentage) : undefined,
+    leverage: sanitizeNumber(entry.leverage),
+    actualEntry: sanitizeNumber(entry.actualEntry),
+    actualEntryTime: sanitizeNumber(entry.actualEntryTime),
+    actualExit: sanitizeNumber(entry.actualExit),
+    actualExitTime: sanitizeNumber(entry.actualExitTime),
+    isCorrectPlan: typeof entry.isCorrectPlan === 'boolean' ? entry.isCorrectPlan : undefined,
+    missedReason: trimToUndefined(entry.missedReason),
+    emotion: entry.emotion,
+    emotionIntensity: sanitizeNumber(entry.emotionIntensity) as EmotionIntensity | undefined,
+    reflection: trimToUndefined(entry.reflection),
+    lessons: trimToUndefined(entry.lessons),
+    riskAmount: undefined,
+    computedRiskPercentage: undefined,
+    pnl: undefined,
+    pnlPercentage: undefined,
+    rMultiple: undefined,
+  }
+}
+
+export function computeTradingEntry(entry: TradingEntryDraft): TradingEntryDraft {
+  const normalized = normalizeTradingEntry(entry)
+  const nextEntry: TradingEntryDraft = { ...normalized }
+
+  const entryReference = normalized.actualEntry ?? normalized.entryPlan
+  const riskPerUnit =
+    typeof entryReference === 'number' && typeof normalized.stopLoss === 'number'
+      ? Math.abs(entryReference - normalized.stopLoss)
+      : undefined
+
+  if (riskPerUnit && riskPerUnit > 0) {
+    if (normalized.positionSizingMode === 'size' && typeof normalized.size === 'number') {
+      nextEntry.riskAmount = Number((riskPerUnit * normalized.size).toFixed(2))
+
+      if (typeof normalized.capital === 'number' && normalized.capital > 0) {
+        nextEntry.computedRiskPercentage = Number(((nextEntry.riskAmount / normalized.capital) * 100).toFixed(2))
+      }
+    }
+
+    if (
+      normalized.positionSizingMode === 'risk' &&
+      typeof normalized.inputRiskPercentage === 'number' &&
+      typeof normalized.capital === 'number' &&
+      normalized.capital > 0
+    ) {
+      nextEntry.riskAmount = Number(((normalized.capital * normalized.inputRiskPercentage) / 100).toFixed(2))
+      nextEntry.size = Number((nextEntry.riskAmount / riskPerUnit).toFixed(4))
+      nextEntry.computedRiskPercentage = normalized.inputRiskPercentage
+    }
+  }
+
+  if (
+    typeof normalized.actualEntry === 'number' &&
+    normalized.actualEntry > 0 &&
+    typeof normalized.actualExit === 'number'
+  ) {
+    const pnlPercentage = ((normalized.actualExit - normalized.actualEntry) / normalized.actualEntry) * 100
+    nextEntry.pnlPercentage = Number(pnlPercentage.toFixed(2))
+
+    if (typeof normalized.capital === 'number') {
+      nextEntry.pnl = Number(((normalized.capital * pnlPercentage) / 100).toFixed(2))
+    }
+
+    if (typeof normalized.stopLoss === 'number' && normalized.stopLoss !== normalized.actualEntry) {
+      const actualRiskPerUnit = Math.abs(normalized.actualEntry - normalized.stopLoss)
+
+      if (actualRiskPerUnit > 0) {
+        nextEntry.rMultiple = Number(((normalized.actualExit - normalized.actualEntry) / actualRiskPerUnit).toFixed(2))
+      }
+    }
+  }
+
+  return nextEntry
+}
+
+export function formatHoldTime(entryTime?: number, exitTime?: number): string | undefined {
+  if (!entryTime || !exitTime || exitTime <= entryTime) return undefined
+
+  const diff = exitTime - entryTime
   const days = Math.floor(diff / (1000 * 60 * 60 * 24))
   const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
   const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
@@ -82,16 +191,10 @@ export function formatHoldTime(entryTime?: number, exitTime?: number): string | 
   return `${minutes}m`
 }
 
-// Store types
-export interface TradingState {
-  entries: TradingEntry[]
+export function hasReflection(entry: Pick<TradingEntry, 'reflection' | 'lessons'>) {
+  return Boolean(entry.reflection?.trim() && entry.lessons?.trim())
 }
 
-export interface TradingActions {
-  addEntry: (entry: Omit<TradingEntry, 'id' | 'createdAt' | 'updatedAt'>) => void
-  updateEntry: (id: string, data: Partial<TradingEntry>) => void
-  deleteEntry: (id: string) => void
-  getEntry: (id: string) => TradingEntry | undefined
+export function isOutcomeStatus(status: EntryStatus) {
+  return status === 'closed' || status === 'missed'
 }
-
-export type TradingStore = TradingState & TradingActions
